@@ -1,0 +1,64 @@
+services:
+    app:
+        build:
+            context: .
+            dockerfile: infra/app/Dockerfile
+        env_file: .env
+        environment:
+            APP_URL: http://localhost
+            DB_HOST: postgres
+        volumes:
+            - .:/var/www/html
+            - ./infra/app/php.ini:/usr/local/etc/php/conf.d/zz-app.ini:ro
+        depends_on:
+            postgres:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "php", "artisan", "about", "--only=environment"]
+            interval: 15s
+            timeout: 5s
+            retries: 5
+
+    hocuspocus:
+        build:
+            context: .
+            dockerfile: infra/hocuspocus/Dockerfile
+        environment:
+            PORT: 4444
+            LARAVEL_URL: http://app
+            SHARED_SECRET: ${SHARED_SECRET:-change-me}
+            WS_TOKEN_SECRET: ${WS_TOKEN_SECRET:-change-me-too}
+        ports:
+            - "4444:4444"
+        depends_on:
+            - app
+
+    postgres:
+        image: postgres:17-alpine
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:-monot}
+            POSTGRES_USER: ${DB_USERNAME:-monot}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+        volumes:
+            - pg-data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-monot} -d ${DB_DATABASE:-monot}"]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    caddy:
+        image: caddy:2-alpine
+        ports:
+            - "80:80"
+            - "443:443"
+        volumes:
+            - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy-data:/data
+        depends_on:
+            - app
+            - hocuspocus
+
+volumes:
+    pg-data:
+    caddy-data:

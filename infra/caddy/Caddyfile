@@ -1,0 +1,13 @@
+{
+    auto_https off
+}
+
+:80 {
+    handle /realtime/* {
+        reverse_proxy hocuspocus:4444
+    }
+
+    handle {
+        reverse_proxy app:9000
+    }
+}
